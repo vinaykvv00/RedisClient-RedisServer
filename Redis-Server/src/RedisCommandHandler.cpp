@@ -221,6 +221,10 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::toupper);
     RedisDatabase& db = RedisDatabase::getInstance();
 
+    // tokens = ["SET", "key", "value"]
+    // db is the RedisDatabase instance used to execute commands
+    // cmd = "SET" (or other command in uppercase)
+
     if (cmd == "PING") return handlePing(tokens);
     if (cmd == "ECHO") return handleEcho(tokens);
     if (cmd == "FLUSHALL") return handleFlushAll(db);

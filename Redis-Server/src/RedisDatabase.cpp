@@ -139,6 +139,62 @@ ssize_t RedisDatabase::llen(const std::string& key) {
     return it->second.size();
 }
 
+ssize_t RedisDatabase::pushList(const std::string& key, const std::string& value, bool left) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    if (hasNonListValue(key)) {
+        return -1;
+    }
+    auto& list = list_store[key];
+
+    if (left) {
+        list.insert(list.begin(), value);
+    } else {
+        list.push_back(value);
+    }
+    return list.size();
+}
+
+RedisDatabase::ListResult RedisDatabase::popList(const std::string& key, std::string& value, bool left) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    if (hasNonListValue(key)) {
+        return ListResult::WrongType;
+    }
+    auto it = list_store.find(key);
+    if (it == list_store.end() || it->second.empty()) {
+        return ListResult::Missing;
+    }
+    auto& list = it->second;
+    if (left) {
+        value = list.front();
+        list.erase(list.begin());
+    } else {
+        value = list.back();
+        list.pop_back();
+    }
+    return ListResult::Ok;
+}
+
+ssize_t RedisDatabase::lpush(const std::string& key, const std::string& value) {
+    return pushList(key, value, true);
+}
+
+ssize_t RedisDatabase::rpush(const std::string& key, const std::string& value) {
+    return pushList(key, value, false);
+}
+
+RedisDatabase::ListResult RedisDatabase::lpop(const std::string& key, std::string& value) {
+    return popList(key, value, true);
+}
+
+RedisDatabase::ListResult RedisDatabase::rpop(const std::string& key, std::string& value) {
+    return popList(key, value, false);
+}
+/// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
+/// The format is:
+/// K key value       for key-value pairs
+/// L key item1 item2 ...  for lists
+/// H key field1:value1 field2:value2 ...  for hashes
+
 bool RedisDatabase::dump(const std::string& filename) {
     std::lock_guard<std::mutex> lock(db_mutex);
     std::ofstream file(filename, std::ios::binary);
@@ -148,17 +204,17 @@ bool RedisDatabase::dump(const std::string& filename) {
     }
 
     for (const auto& kv : kv_store) {
-        file << kv.first << " " << kv.second << "\n";
+        file << "K " << kv.first << " " << kv.second << "\n";
     }
     for (const auto& kv : list_store) {
-        file << kv.first;
+        file << "L " << kv.first;
         for (const auto& item : kv.second) {
             file << " " << item;
         }
         file << "\n";
     }
     for (const auto& kv : hash_store) {
-        file << kv.first;
+        file << "H " << kv.first;
         for (const auto& item : kv.second) {
             file << " " << item.first << ":" << item.second;
         }
@@ -169,10 +225,10 @@ bool RedisDatabase::dump(const std::string& filename) {
 }
 /*
 examples of dump file format:
-key1 value1
-key2 value2
-list1 item1 item2 item3
-hash1 field1:value1 field2:value2
+K key1 value1
+K key2 value2
+L list1 item1 item2 item3
+H hash1 field1:value1 field2:value2
 
 key-value (K)
 kv_store[name] = "Alice"

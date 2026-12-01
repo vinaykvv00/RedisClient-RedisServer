@@ -33,7 +33,6 @@ public:
     // List operations
     enum class ListResult { Ok, Missing, OutOfRange, WrongType };
 
-
     // A negative integer result indicates a wrong-type key.
     ssize_t llen(const std::string& key);
     ssize_t lpush(const std::string& key, const std::string& value);
@@ -51,8 +50,8 @@ private:
     RedisDatabase& operator=(const RedisDatabase&) = delete;
 
     bool hasNonListValue(const std::string& key) const;
-    ssize_t pushList(const std::string& key, const std::string& value, bool front);
-    ListResult popList(const std::string& key, std::string& value, bool front);
+    ssize_t pushList(const std::string& key, const std::string& value, bool flag);
+    ListResult popList(const std::string& key, std::string& value, bool flag);
 
     std::mutex db_mutex;
     std::unordered_map<std::string, std::string> kv_store;
