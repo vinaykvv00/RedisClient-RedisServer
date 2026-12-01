@@ -11,7 +11,7 @@
 // RESP request format: an array of bulk strings.
 //   *3\r\n$3\r\nSET\r\n$3\r\nkey\r\n$5\r\nvalue\r\n
 //   *<number of elements>\r\n, then for each element: $<byte length>\r\n<bytes>\r\n
-
+// SET key value  //output of thias
 namespace {
 
 // Reads a non-negative integer at `pos` that is terminated by "\r\n".
@@ -34,6 +34,8 @@ bool readNumber(const std::string& input, size_t& pos, size_t& value) {
 // Splits a client command into tokens. Accepts RESP arrays and plain
 // whitespace-separated text (e.g. "GET key" typed in telnet).
 // Malformed RESP input yields the tokens parsed before the error.
+// input *3\r\n$3\r\nSET\r\n$3\r\nkey\r\n$5\r\nvalue\r\n
+// output ["SET", "key", "value"]
 std::vector<std::string> parseRespCommand(const std::string& input) {
     std::vector<std::string> tokens;
 
@@ -158,7 +160,7 @@ std::string listValueReply(ListResult result, const std::string& value) {
 }
 
 std::string handleLLen(RedisDatabase& db, const CommandArgs& tokens) {
-    if (tokens.size() != 2) return wrongArgumentCount("LLEN");
+    if (tokens.size() < 2) return wrongArgumentCount("LLEN");
     return listIntegerReply(db.llen(tokens[1]));
 }
 

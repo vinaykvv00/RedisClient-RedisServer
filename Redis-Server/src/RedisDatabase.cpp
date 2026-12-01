@@ -122,6 +122,23 @@ bool RedisDatabase::rename(const std::string& oldKey, const std::string& newKey)
     return true;
 }
 
+// list operations
+
+bool RedisDatabase::hasNonListValue(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(db_mutex));
+    return kv_store.find(key) != kv_store.end() || hash_store.find(key) != hash_store.end();
+}
+
+ssize_t RedisDatabase::llen(const std::string& key) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    if (hasNonListValue(key)) {
+        return -1;
+    }
+    const auto it = list_store.find(key);
+    if (it == list_store.end()) return 0;
+    return it->second.size();
+}
+
 bool RedisDatabase::dump(const std::string& filename) {
     std::lock_guard<std::mutex> lock(db_mutex);
     std::ofstream file(filename, std::ios::binary);

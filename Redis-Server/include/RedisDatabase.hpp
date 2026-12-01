@@ -1,9 +1,10 @@
 #ifndef REDIS_DATABASE_HPP
 #define REDIS_DATABASE_HPP
 
+#include <sys/types.h>
+
 #include <chrono>
 #include <mutex>
-#include <sys/types.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -31,6 +32,7 @@ public:
 
     // List operations
     enum class ListResult { Ok, Missing, OutOfRange, WrongType };
+
 
     // A negative integer result indicates a wrong-type key.
     ssize_t llen(const std::string& key);
