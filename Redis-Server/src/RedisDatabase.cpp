@@ -234,13 +234,66 @@ ssize_t RedisDatabase::lrem(const std::string& key, int count, const std::string
     }
     return removed;
 }
+// LINDEX mylist -2 on ["a","b","c","d","e"]
+RedisDatabase::ListResult RedisDatabase::lindex(const std::string& key, int index, std::string& value) {
+    std::lock_guard<std::mutex> lock(db_mutex);  // 1. lock
+
+    if (hasNonListValue(key)) {  // 2. wrong type?
+        return ListResult::WrongType;
+    }
+
+    auto it = list_store.find(key);  // 3. find the list
+    if (it == list_store.end()) {
+        return ListResult::Missing;  //    key doesn't exist
+    }
+
+    const auto& list = it->second;                           // 4. get the vector
+    const ssize_t size = static_cast<ssize_t>(list.size());  // size = 5
+
+    ssize_t pos = index;       // pos = -2
+    if (pos < 0) pos += size;  // pos = -2 + 5 = 3
+
+    if (pos < 0 || pos >= size) {  // 3 is fine
+        return ListResult::OutOfRange;
+    }
+
+    value = list[static_cast<size_t>(pos)];  // value = list[3] = "d"
+    return ListResult::Ok;
+}
+
+// LSET mylist -1 "Z" on ["a","b","c","d","e"]
+//  list becomes ["a","b","c","d","Z"], returns Ok. The handler sends +OK\r\n.
+RedisDatabase::ListResult RedisDatabase::lset(const std::string& key, int index, const std::string& value) {
+    std::lock_guard<std::mutex> lock(db_mutex);  // 1. lock
+
+    if (hasNonListValue(key)) {  // 2. wrong type?
+        return ListResult::WrongType;
+    }
+
+    auto it = list_store.find(key);  // 3. find the list
+    if (it == list_store.end()) {
+        return ListResult::Missing;  //    key doesn't exist
+    }
+
+    auto& list = it->second;  // 4. get the vector
+    const ssize_t size = static_cast<ssize_t>(list.size());
+
+    ssize_t pos = index;
+    if (pos < 0) pos += size;
+
+    if (pos < 0 || pos >= size) {
+        return ListResult::OutOfRange;
+    }
+
+    list[static_cast<size_t>(pos)] = value;
+    return ListResult::Ok;
+}
 
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs
 /// L key item1 item2 ...  for lists
 /// H key field1:value1 field2:value2 ...  for hashes
-
 bool RedisDatabase::dump(const std::string& filename) {
     std::lock_guard<std::mutex> lock(db_mutex);
     std::ofstream file(filename, std::ios::binary);
