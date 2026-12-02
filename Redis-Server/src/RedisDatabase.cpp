@@ -125,7 +125,6 @@ bool RedisDatabase::rename(const std::string& oldKey, const std::string& newKey)
 // list operations
 
 bool RedisDatabase::hasNonListValue(const std::string& key) const {
-    std::lock_guard<std::mutex> lock(const_cast<std::mutex&>(db_mutex));
     return kv_store.find(key) != kv_store.end() || hash_store.find(key) != hash_store.end();
 }
 
@@ -189,6 +188,53 @@ RedisDatabase::ListResult RedisDatabase::lpop(const std::string& key, std::strin
 RedisDatabase::ListResult RedisDatabase::rpop(const std::string& key, std::string& value) {
     return popList(key, value, false);
 }
+
+ssize_t RedisDatabase::lrem(const std::string& key, int count, const std::string& value) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    // Wrong type: key holds a string or hash.
+    if (kv_store.find(key) != kv_store.end() || hash_store.find(key) != hash_store.end()) {
+        return -1;
+    }
+
+    auto it = list_store.find(key);
+    if (it == list_store.end() || it->second.empty()) {
+        return 0;  // key does not exit
+    }
+    auto& list = it->second;
+    ssize_t removed = 0;
+
+    // count ==0 means remove all occurrences of the value
+    if (count == 0) {
+        for (auto it = list.begin(); it != list.end();) {
+            if (*it == value) {
+                it = list.erase(it);
+                ++removed;
+            } else {
+                ++it;
+            }
+        }
+    } else if (count > 0) {  // // Head -> tail (remove from the beginning of the list)
+        for (auto it = list.begin(); it != list.end() && removed < count;) {
+            if (*it == value) {
+                it = list.erase(it);
+                ++removed;
+            } else {
+                ++it;
+            }
+        }
+    } else {  // Tail -> head (remove from the end of the list)
+        int limit = -count;
+        for (size_t i = list.size(); i-- > 0;) {
+            if (list[i] == value) {
+                list.erase(list.begin() + i);
+                removed++;
+                if (removed >= limit) break;
+            }
+        }
+    }
+    return removed;
+}
+
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs
