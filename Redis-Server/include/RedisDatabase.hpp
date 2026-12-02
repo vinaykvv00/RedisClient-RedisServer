@@ -43,6 +43,14 @@ public:
     ListResult lindex(const std::string& key, int index, std::string& value);
     ListResult lset(const std::string& key, int index, const std::string& value);
 
+    // Hash operations
+    enum class HashResult { Ok, Missing, WrongType };
+
+    ssize_t hset(const std::string& key, const std::string& field, const std::string& value);  // -1 wrong type, 0 updated, 1 new field
+    HashResult hget(const std::string& key, const std::string& field, std::string& value);
+    ssize_t hdel(const std::string& key, const std::string& field);  // -1 wrong type, 0 not found, 1 removed
+    ssize_t hlen(const std::string& key);                            // -1 wrong type, else field count
+
 private:
     RedisDatabase() = default;
     ~RedisDatabase() = default;

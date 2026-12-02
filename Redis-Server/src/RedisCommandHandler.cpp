@@ -138,9 +138,15 @@ std::string handleRename(RedisDatabase& db, const CommandArgs& tokens) {
     return db.rename(tokens[1], tokens[2]) ? "+OK\r\n" : "-ERR no such key\r\n";
 }
 
+// List command Handlers
+
 constexpr auto wrongListType = "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n";
+constexpr auto wrongHashType = "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n";
+
 constexpr auto invalidListInteger = "-ERR value is not an integer or out of range\r\n";
+
 using ListResult = RedisDatabase::ListResult;
+using HashResult = RedisDatabase::HashResult;
 
 bool parseListInteger(const std::string& token, int& value) {
     const auto end = token.data() + token.size();
@@ -205,6 +211,38 @@ std::string handleLSet(RedisDatabase& db, const CommandArgs& tokens) {
     return "+OK\r\n";
 }
 
+// Hash command handlers
+
+std::string handleHSet(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 4) return wrongArgumentCount("HSET");
+    const auto result = db.hset(tokens[1], tokens[2], tokens[3]);
+    if (result == -1) return wrongHashType;
+    return listIntegerReply(result);
+}
+
+std::string handleHGet(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HGET");
+    std::string value;
+    const auto result = db.hget(tokens[1], tokens[2], value);
+    if (result == HashResult::WrongType) return wrongHashType;
+    if (result != HashResult::Ok) return "$-1\r\n";
+    return "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
+}
+
+std::string handleHDel(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HDEL");
+    const auto result = db.hdel(tokens[1], tokens[2]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHLen(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HLEN");
+    const auto result = db.hlen(tokens[1]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
 }  // namespace
 
 RedisCommandHandler::RedisCommandHandler() = default;
@@ -235,11 +273,20 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     if (cmd == "DEL" || cmd == "UNLINK") return handleDel(db, tokens, cmd);
     if (cmd == "EXPIRE") return handleExpire(db, tokens);
     if (cmd == "RENAME") return handleRename(db, tokens);
+
+    // list commands
     if (cmd == "LLEN") return handleLLen(db, tokens);
     if (cmd == "LPUSH" || cmd == "RPUSH") return handleListPush(db, tokens, cmd);
     if (cmd == "LPOP" || cmd == "RPOP") return handleListPop(db, tokens, cmd);
     if (cmd == "LREM") return handleLRem(db, tokens);
     if (cmd == "LINDEX") return handleLIndex(db, tokens);
     if (cmd == "LSET") return handleLSet(db, tokens);
+
+    // hash commands
+    if (cmd == "HSET") return handleHSet(db, tokens);
+    if (cmd == "HGET") return handleHGet(db, tokens);
+    if (cmd == "HDEL") return handleHDel(db, tokens);
+    if (cmd == "HLEN") return handleHLen(db, tokens);
+
     return "-ERR unknown command '" + cmd + "'\r\n";
 }
