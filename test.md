@@ -165,7 +165,22 @@ RPUSH r a
 | 4 | `HDEL nokey f` | `0` | missing key |
 | 5 | `HLEN user:1000` | `2` | after delete |
 
-### 3.4 Wrong type & arg errors
+### 3.4 Exists (HEXISTS)
+
+| # | Command | Expected | Notes |
+|---|---------|----------|-------|
+| 1 | `HEXISTS user:1000 name` | `1` | field exists |
+| 2 | `HEXISTS user:1000 address` | `0` | field missing |
+| 3 | `HEXISTS nokey name` | `0` | key missing |
+
+### 3.5 Get all (HGETALL)
+
+| # | Command | Expected | Notes |
+|---|---------|----------|-------|
+| 1 | `HGETALL user:1000` | `name`, `Bob`, `email`, `alice@example.com` | flat field/value pairs |
+| 2 | `HGETALL nokey` | `(empty array)` | missing key → empty array, not nil |
+
+### 3.6 Wrong type & arg errors
 
 | # | Command | Expected |
 |---|---------|----------|
@@ -174,10 +189,14 @@ RPUSH r a
 | 3 | `HGET h f` | `WRONGTYPE ...` |
 | 4 | `HDEL h f` | `WRONGTYPE ...` |
 | 5 | `HLEN h` | `WRONGTYPE ...` |
-| 6 | `HSET onlykey` | `ERR wrong number of arguments for 'HSET' command` |
-| 7 | `HGET onlykey` | `ERR wrong number of arguments for 'HGET' command` |
-| 8 | `HDEL onlykey` | `ERR wrong number of arguments for 'HDEL' command` |
-| 9 | `HLEN` | `ERR wrong number of arguments for 'HLEN' command` |
+| 6 | `HEXISTS h f` | `WRONGTYPE ...` |
+| 7 | `HGETALL h` | `WRONGTYPE ...` |
+| 8 | `HSET onlykey` | `ERR wrong number of arguments for 'HSET' command` |
+| 9 | `HGET onlykey` | `ERR wrong number of arguments for 'HGET' command` |
+| 10 | `HDEL onlykey` | `ERR wrong number of arguments for 'HDEL' command` |
+| 11 | `HLEN` | `ERR wrong number of arguments for 'HLEN' command` |
+| 12 | `HEXISTS onlykey` | `ERR wrong number of arguments for 'HEXISTS' command` |
+| 13 | `HGETALL` | `ERR wrong number of arguments for 'HGETALL' command` |
 
 ---
 

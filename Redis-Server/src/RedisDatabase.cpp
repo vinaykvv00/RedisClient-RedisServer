@@ -370,6 +370,48 @@ ssize_t RedisDatabase::hlen(const std::string& key) {
     return static_cast<ssize_t>(it->second.size());
 }
 
+// hexists returns 1 if the field exists, 0 if it does not, and -1 if the key is not a hash
+ssize_t RedisDatabase::hexists(const std::string& key, const std::string& field) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    if (hasNonHashValue(key)) {
+        return -1;  // wrong type
+    }
+
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return 0;  // not found
+    }
+
+    auto& hash = it->second;
+    auto fieldIt = hash.find(field);
+    if (fieldIt == hash.end()) {
+        return 0;  // not found
+    }
+
+    return 1;  // exists
+}
+
+// hgetall returns HashResult::WrongType if the key is not a hash, otherwise fills the fields vector with all field names and returns HashResult::Ok
+RedisDatabase::HashResult RedisDatabase::hgetall(const std::string& key, std::vector<std::string>& fields) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return HashResult::WrongType;
+    }
+
+    fields.clear();
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return HashResult::Ok;  // no fields, but not wrong type
+    }
+
+    for (const auto& kv : it->second) {
+        fields.push_back(kv.first);
+        fields.push_back(kv.second);
+    }
+    return HashResult::Ok;
+}
+
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs

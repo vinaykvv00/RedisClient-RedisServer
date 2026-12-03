@@ -243,6 +243,27 @@ std::string handleHLen(RedisDatabase& db, const CommandArgs& tokens) {
     return ":" + std::to_string(result) + "\r\n";
 }
 
+std::string handleHExists(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HEXISTS");
+    const auto result = db.hexists(tokens[1], tokens[2]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHGetAll(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HGETALL");
+    std::vector<std::string> fields;
+    const auto result = db.hgetall(tokens[1], fields);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << fields.size() << "\r\n";
+    for (const auto& field : fields) {
+        response << "$" << field.size() << "\r\n" << field << "\r\n";
+    }
+    return response.str();
+}
+
 }  // namespace
 
 RedisCommandHandler::RedisCommandHandler() = default;
@@ -287,6 +308,8 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     if (cmd == "HGET") return handleHGet(db, tokens);
     if (cmd == "HDEL") return handleHDel(db, tokens);
     if (cmd == "HLEN") return handleHLen(db, tokens);
+    if (cmd == "HEXISTS") return handleHExists(db, tokens);
+    if (cmd == "HGETALL") return handleHGetAll(db, tokens);
 
     return "-ERR unknown command '" + cmd + "'\r\n";
 }
