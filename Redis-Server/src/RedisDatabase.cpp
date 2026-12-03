@@ -289,6 +289,87 @@ RedisDatabase::ListResult RedisDatabase::lset(const std::string& key, int index,
     return ListResult::Ok;
 }
 
+// hash commands (HSET, HGET, HDEL, HLEN) are implemented in RedisDatabase as hset, hget, hdel, hlen
+bool RedisDatabase::hasNonHashValue(const std::string& key) const {
+    return kv_store.find(key) != kv_store.end() || list_store.find(key) != list_store.end();
+}
+
+// Returns 1 if the field is new, 0 if it overwrote an existing field, -1 if wrong type
+ssize_t RedisDatabase::hset(const std::string& key, const std::string& field, const std::string& value) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return -1;  // wrong type
+    }
+
+    auto& hash = hash_store[key];
+    const bool isNewField = hash.find(field) == hash.end();
+    hash[field] = value;
+    return isNewField ? 1 : 0;
+}
+
+// Returns Ok + value, Missing if key / field absent, WrongType if wrong type
+RedisDatabase::HashResult RedisDatabase::hget(const std::string& key, const std::string& field, std::string& value) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return HashResult::WrongType;
+    }
+
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return HashResult::Missing;
+    }
+
+    auto& hash = it->second;
+    auto fieldIt = hash.find(field);
+    if (fieldIt == hash.end()) {
+        return HashResult::Missing;
+    }
+
+    value = fieldIt->second;
+    return HashResult::Ok;
+}
+
+// returns 1 if the field was removed, 0 if the field was not found, -1 if wrong type
+ssize_t RedisDatabase::hdel(const std::string& key, const std::string& field) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return -1;  // wrong type
+    }
+
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return 0;  // not found
+    }
+
+    auto& hash = it->second;
+    auto fieldIt = hash.find(field);
+    if (fieldIt == hash.end()) {
+        return 0;  // not found
+    }
+
+    hash.erase(fieldIt);
+    return 1;  // removed
+}
+
+// returns the number of fields in the hash, or 0 if the key is not a hash and -1 if wrong type
+ssize_t RedisDatabase::hlen(const std::string& key) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return -1;  // wrong type
+    }
+
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return 0;  // not found
+    }
+
+    return static_cast<ssize_t>(it->second.size());
+}
+
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs

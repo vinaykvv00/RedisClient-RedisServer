@@ -58,6 +58,7 @@ private:
     RedisDatabase& operator=(const RedisDatabase&) = delete;
 
     bool hasNonListValue(const std::string& key) const;
+    bool hasNonHashValue(const std::string& key) const;
     ssize_t pushList(const std::string& key, const std::string& value, bool flag);
     ListResult popList(const std::string& key, std::string& value, bool flag);
 

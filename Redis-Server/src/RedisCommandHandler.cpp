@@ -217,7 +217,7 @@ std::string handleHSet(RedisDatabase& db, const CommandArgs& tokens) {
     if (tokens.size() != 4) return wrongArgumentCount("HSET");
     const auto result = db.hset(tokens[1], tokens[2], tokens[3]);
     if (result == -1) return wrongHashType;
-    return listIntegerReply(result);
+    return ":" + std::to_string(result) + "\r\n";
 }
 
 std::string handleHGet(RedisDatabase& db, const CommandArgs& tokens) {
@@ -237,7 +237,7 @@ std::string handleHDel(RedisDatabase& db, const CommandArgs& tokens) {
 }
 
 std::string handleHLen(RedisDatabase& db, const CommandArgs& tokens) {
-    if (tokens.size() != 3) return wrongArgumentCount("HLEN");
+    if (tokens.size() != 2) return wrongArgumentCount("HLEN");
     const auto result = db.hlen(tokens[1]);
     if (result < 0) return wrongHashType;
     return ":" + std::to_string(result) + "\r\n";
