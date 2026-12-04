@@ -412,6 +412,46 @@ RedisDatabase::HashResult RedisDatabase::hgetall(const std::string& key, std::ve
     return HashResult::Ok;
 }
 
+// keys of a hash hkeys — push only kv.first
+// values of a hash hvals — push only kv.second
+RedisDatabase::HashResult RedisDatabase::hvals(const std::string& key, std::vector<std::string>& values) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return HashResult::WrongType;
+    }
+
+    values.clear();
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return HashResult::Ok;  // missing key → empty array
+    }
+
+    for (const auto& kv : it->second) {
+        values.push_back(kv.second);  // field value only
+    }
+    return HashResult::Ok;
+}
+
+RedisDatabase::HashResult RedisDatabase::hkeys(const std::string& key, std::vector<std::string>& fields) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+
+    if (hasNonHashValue(key)) {
+        return HashResult::WrongType;
+    }
+
+    fields.clear();
+    auto it = hash_store.find(key);
+    if (it == hash_store.end()) {
+        return HashResult::Ok;  // missing key → empty array
+    }
+
+    for (const auto& kv : it->second) {
+        fields.push_back(kv.first);  // field name only
+    }
+    return HashResult::Ok;
+}
+
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs

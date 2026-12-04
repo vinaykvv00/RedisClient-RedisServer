@@ -52,6 +52,9 @@ public:
     ssize_t hlen(const std::string& key);                            // -1 wrong type, else field count
     ssize_t hexists(const std::string& key, const std::string& field);  // -1 wrong type, 0 not found, 1 exists
     HashResult hgetall(const std::string& key, std::vector<std::string>& fields); // WrongType if key is not a hash, Ok + fills fields with all field names
+    HashResult hkeys(const std::string& key, std::vector<std::string>& fields);  // WrongType if key is not a hash, Ok + fills fields with all field names
+    HashResult hvals(const std::string& key, std::vector<std::string>& values);  // WrongType if key is not a hash, Ok + fills values with all field values
+    ssize_t hmset(const std::string& key, const std::vector<std::pair<std::string, std::string>>& fields);  // -1 wrong type, else number of fields set
 
 private:
     RedisDatabase() = default;

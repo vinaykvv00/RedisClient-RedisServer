@@ -264,6 +264,37 @@ std::string handleHGetAll(RedisDatabase& db, const CommandArgs& tokens) {
     return response.str();
 }
 
+// hash_store["user:1000"] = {"name"  → "Alice", "age"   → "30", "email" → "alice@example.com"};
+// *3\r\n$4\r\nname\r\n$3\r\nage\r\n$5\r\nemail\r\n
+std::string handleHKeys(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HKEYS");
+    std::vector<std::string> fields;
+    const auto result = db.hkeys(tokens[1], fields);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << fields.size() << "\r\n";
+    for (const auto& f : fields) {
+        response << "$" << f.size() << "\r\n" << f << "\r\n";
+    }
+    return response.str();
+}
+
+//*3\r\n$5\r\nAlice\r\n$2\r\n30\r\n$16\r\nalice@example.com\r\n
+std::string handleHVals(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HVALS");
+    std::vector<std::string> values;
+    const auto result = db.hvals(tokens[1], values);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << values.size() << "\r\n";
+    for (const auto& v : values) {
+        response << "$" << v.size() << "\r\n" << v << "\r\n";
+    }
+    return response.str();
+}
+
 }  // namespace
 
 RedisCommandHandler::RedisCommandHandler() = default;
@@ -310,6 +341,10 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     if (cmd == "HLEN") return handleHLen(db, tokens);
     if (cmd == "HEXISTS") return handleHExists(db, tokens);
     if (cmd == "HGETALL") return handleHGetAll(db, tokens);
+    if (cmd == "HKEYS") return handleHKeys(db, tokens);
+    if (cmd == "HVALS") return handleHVals(db, tokens);
+
+    // removed duplicate hash commands
 
     return "-ERR unknown command '" + cmd + "'\r\n";
 }
