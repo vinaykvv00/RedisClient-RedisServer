@@ -295,6 +295,20 @@ std::string handleHVals(RedisDatabase& db, const CommandArgs& tokens) {
     return response.str();
 }
 
+// HMSET key field value [field value ...]
+//   reply: simple string  +OK / -WRONGTYPE
+std::string handleHMSet(RedisDatabase& db, const CommandArgs& tokens) {
+    // Need at least: HMSET + key + one field/value pair = 4 tokens, and pairs must be even.
+    if (tokens.size() < 4 || tokens.size() % 2 != 0) return wrongArgumentCount("HMSET");
+    std::vector<std::pair<std::string, std::string>> fields;
+    for (size_t i = 2; i < tokens.size(); i += 2) {
+        fields.emplace_back(tokens[i], tokens[i + 1]);
+    }
+    const auto result = db.hmset(tokens[1], fields);
+    if (result < 0) return wrongHashType;
+    return "+OK\r\n";
+}
+
 }  // namespace
 
 RedisCommandHandler::RedisCommandHandler() = default;
@@ -343,6 +357,7 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     if (cmd == "HGETALL") return handleHGetAll(db, tokens);
     if (cmd == "HKEYS") return handleHKeys(db, tokens);
     if (cmd == "HVALS") return handleHVals(db, tokens);
+    if (cmd == "HMSET") return handleHMSet(db, tokens);
 
     // removed duplicate hash commands
 

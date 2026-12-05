@@ -452,6 +452,19 @@ RedisDatabase::HashResult RedisDatabase::hkeys(const std::string& key, std::vect
     return HashResult::Ok;
 }
 
+ssize_t RedisDatabase::hmset(const std::string& key, const std::vector<std::pair<std::string, std::string>>& pairs) {
+    std::lock_guard<std::mutex> lock(db_mutex);
+    if (hasNonHashValue(key)) {
+        return -1;  // wrong type
+    }
+
+    auto& hash = hash_store[key];
+    for (const auto& p : pairs) {
+        hash[p.first] = p.second;
+    }
+    return static_cast<ssize_t>(pairs.size());
+}
+
 /// Dump the database to a file in a simple text format. Each line represents a key-value pair, list, or hash.
 /// The format is:
 /// K key value       for key-value pairs
