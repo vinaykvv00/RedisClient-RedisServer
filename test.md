@@ -180,7 +180,28 @@ RPUSH r a
 | 1 | `HGETALL user:1000` | `name`, `Bob`, `email`, `alice@example.com` | flat field/value pairs |
 | 2 | `HGETALL nokey` | `(empty array)` | missing key → empty array, not nil |
 
-### 3.6 Wrong type & arg errors
+### 3.6 Keys & Values (HKEYS / HVALS)
+
+| # | Command | Expected | Notes |
+|---|---------|----------|-------|
+| 1 | `HKEYS user:1000` | `name`, `email` | field names only |
+| 2 | `HVALS user:1000` | `Bob`, `alice@example.com` | values only |
+| 3 | `HKEYS nokey` | `(empty array)` | missing key |
+| 4 | `HVALS nokey` | `(empty array)` | missing key |
+
+### 3.7 Multi-set (HMSET)
+
+| # | Command | Expected | Notes |
+|---|---------|----------|-------|
+| 1 | `HMSET user:2 name Bob age 25 city Paris` | `OK` | set many fields |
+| 2 | `HGETALL user:2` | `name`, `Bob`, `age`, `25`, `city`, `Paris` | all pairs |
+| 3 | `HMSET user:2 name Alice` | `OK` | overwrite one field |
+| 4 | `HGET user:2 name` | `Alice` | verify overwrite |
+| 5 | `HMSET h f v` (where `h` is a string) | `WRONGTYPE ...` | wrong type |
+| 6 | `HMSET onlykey` | `ERR wrong number of arguments for 'HMSET' command` | too few args |
+| 7 | `HMSET k f` | `ERR wrong number of arguments for 'HMSET' command` | odd count (dangling field) |
+
+### 3.8 Wrong type & arg errors
 
 | # | Command | Expected |
 |---|---------|----------|
@@ -191,12 +212,18 @@ RPUSH r a
 | 5 | `HLEN h` | `WRONGTYPE ...` |
 | 6 | `HEXISTS h f` | `WRONGTYPE ...` |
 | 7 | `HGETALL h` | `WRONGTYPE ...` |
-| 8 | `HSET onlykey` | `ERR wrong number of arguments for 'HSET' command` |
-| 9 | `HGET onlykey` | `ERR wrong number of arguments for 'HGET' command` |
-| 10 | `HDEL onlykey` | `ERR wrong number of arguments for 'HDEL' command` |
-| 11 | `HLEN` | `ERR wrong number of arguments for 'HLEN' command` |
-| 12 | `HEXISTS onlykey` | `ERR wrong number of arguments for 'HEXISTS' command` |
-| 13 | `HGETALL` | `ERR wrong number of arguments for 'HGETALL' command` |
+| 8 | `HKEYS h` | `WRONGTYPE ...` |
+| 9 | `HVALS h` | `WRONGTYPE ...` |
+| 10 | `HMSET h f v` | `WRONGTYPE ...` |
+| 11 | `HSET onlykey` | `ERR wrong number of arguments for 'HSET' command` |
+| 12 | `HGET onlykey` | `ERR wrong number of arguments for 'HGET' command` |
+| 13 | `HDEL onlykey` | `ERR wrong number of arguments for 'HDEL' command` |
+| 14 | `HLEN` | `ERR wrong number of arguments for 'HLEN' command` |
+| 15 | `HEXISTS onlykey` | `ERR wrong number of arguments for 'HEXISTS' command` |
+| 16 | `HGETALL` | `ERR wrong number of arguments for 'HGETALL' command` |
+| 17 | `HKEYS` | `ERR wrong number of arguments for 'HKEYS' command` |
+| 18 | `HVALS` | `ERR wrong number of arguments for 'HVALS' command` |
+| 19 | `HMSET onlykey` | `ERR wrong number of arguments for 'HMSET' command` |
 
 ---
 
@@ -216,7 +243,43 @@ RPUSH r a
 
 ---
 
-## 5. Cleanup
+## 5. Persistence (dump / load)
+
+The server loads `dump.rdb` from its CWD at startup and saves every 300s (or on graceful shutdown).
+
+### 5.1 Round-trip test
+
+1. In the client, create data of all three types:
+   ```
+   SET str hello
+   RPUSH lst a b c
+   HSET hsh name Alice age 30
+   ```
+2. Stop the server (Ctrl+C), then restart it:
+   ```bash
+   ./build/redis-server 6380
+   ```
+3. Verify the data survived:
+   | Command | Expected |
+   |---------|----------|
+   | `GET str` | `hello` |
+   | `LRANGE lst 0 -1` | `a`, `b`, `c` (via `LINDEX` if `LRANGE` not implemented) |
+   | `HGETALL hsh` | `name`, `Alice`, `age`, `30` |
+
+### 5.2 Inspect the dump file
+
+After a save, `dump.rdb` should contain lines like:
+```
+K str hello
+L lst a b c
+H hsh name:Alice age:30
+```
+
+> **Note:** the `H` line stores each field as `field:value`. If a field name or value contains a `:` or a space, this simple format will break — a known limitation of the current text-based persistence.
+
+---
+
+## 6. Cleanup
 
 | # | Command | Expected |
 |---|---------|----------|
