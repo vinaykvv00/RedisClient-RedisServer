@@ -15,3 +15,46 @@ C++ STL (std::)
 RedisServer Class & Lifecycle Management
 RedisDatabase class & Data Management
 RedisCommandHandler class & Command Execution
+
+-----------------------------------
+CLIENT SIDE
+───────────
+1. You type:  HSET user:1000 name Alice
+
+2. Client's CommandHandler → builds RESP request:
+   *4\r\n$4\r\nHSET\r\n$9\r\nuser:1000\r\n$4\r\nname\r\n$5\r\nAlice\r\n
+
+3. Client's RedisClient → sends those bytes over the socket
+   ──────────────────────────────────────────────────────────►
+
+
+SERVER SIDE
+───────────
+4. RedisServer receives the bytes, calls:
+   RedisCommandHandler::processCommand( "*4\r\n$4\r\nHSET\r\n..." )
+
+5. processCommand → parseRespCommand() → tokens = ["HSET","user:1000","name","Alice"]
+
+6. processCommand sees cmd == "HSET", calls:
+   handleHSet(db, tokens)
+
+7. handleHSet:
+   - checks tokens.size() == 4  ✓
+   - calls db.hset("user:1000", "name", "Alice")
+        → returns 1 (ssize_t, "new field")
+   - converts 1 → ":1\r\n"
+   - returns ":1\r\n"   (a std::string)
+
+8. processCommand returns ":1\r\n" back to RedisServer
+
+9. RedisServer sends ":1\r\n" over the socket
+   ◄──────────────────────────────────────────────────────────
+
+
+CLIENT SIDE
+───────────
+10. Client's ResponseParser receives ":1\r\n"
+    - sees ':' → it's an integer
+    - parses → "1"
+
+11. CLI displays:  1

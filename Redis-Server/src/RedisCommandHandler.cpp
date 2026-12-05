@@ -138,9 +138,15 @@ std::string handleRename(RedisDatabase& db, const CommandArgs& tokens) {
     return db.rename(tokens[1], tokens[2]) ? "+OK\r\n" : "-ERR no such key\r\n";
 }
 
+// List command Handlers
+
 constexpr auto wrongListType = "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n";
+constexpr auto wrongHashType = "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n";
+
 constexpr auto invalidListInteger = "-ERR value is not an integer or out of range\r\n";
+
 using ListResult = RedisDatabase::ListResult;
+using HashResult = RedisDatabase::HashResult;
 
 bool parseListInteger(const std::string& token, int& value) {
     const auto end = token.data() + token.size();
@@ -205,6 +211,104 @@ std::string handleLSet(RedisDatabase& db, const CommandArgs& tokens) {
     return "+OK\r\n";
 }
 
+// Hash command handlers
+
+std::string handleHSet(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 4) return wrongArgumentCount("HSET");
+    const auto result = db.hset(tokens[1], tokens[2], tokens[3]);
+    if (result == -1) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHGet(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HGET");
+    std::string value;
+    const auto result = db.hget(tokens[1], tokens[2], value);
+    if (result == HashResult::WrongType) return wrongHashType;
+    if (result != HashResult::Ok) return "$-1\r\n";
+    return "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
+}
+
+std::string handleHDel(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HDEL");
+    const auto result = db.hdel(tokens[1], tokens[2]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHLen(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HLEN");
+    const auto result = db.hlen(tokens[1]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHExists(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 3) return wrongArgumentCount("HEXISTS");
+    const auto result = db.hexists(tokens[1], tokens[2]);
+    if (result < 0) return wrongHashType;
+    return ":" + std::to_string(result) + "\r\n";
+}
+
+std::string handleHGetAll(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HGETALL");
+    std::vector<std::string> fields;
+    const auto result = db.hgetall(tokens[1], fields);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << fields.size() << "\r\n";
+    for (const auto& field : fields) {
+        response << "$" << field.size() << "\r\n" << field << "\r\n";
+    }
+    return response.str();
+}
+
+// hash_store["user:1000"] = {"name"  → "Alice", "age"   → "30", "email" → "alice@example.com"};
+// *3\r\n$4\r\nname\r\n$3\r\nage\r\n$5\r\nemail\r\n
+std::string handleHKeys(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HKEYS");
+    std::vector<std::string> fields;
+    const auto result = db.hkeys(tokens[1], fields);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << fields.size() << "\r\n";
+    for (const auto& f : fields) {
+        response << "$" << f.size() << "\r\n" << f << "\r\n";
+    }
+    return response.str();
+}
+
+//*3\r\n$5\r\nAlice\r\n$2\r\n30\r\n$16\r\nalice@example.com\r\n
+std::string handleHVals(RedisDatabase& db, const CommandArgs& tokens) {
+    if (tokens.size() != 2) return wrongArgumentCount("HVALS");
+    std::vector<std::string> values;
+    const auto result = db.hvals(tokens[1], values);
+    if (result == HashResult::WrongType) return wrongHashType;
+
+    std::ostringstream response;
+    response << "*" << values.size() << "\r\n";
+    for (const auto& v : values) {
+        response << "$" << v.size() << "\r\n" << v << "\r\n";
+    }
+    return response.str();
+}
+
+// HMSET key field value [field value ...]
+//   reply: simple string  +OK / -WRONGTYPE
+std::string handleHMSet(RedisDatabase& db, const CommandArgs& tokens) {
+    // Need at least: HMSET + key + one field/value pair = 4 tokens, and pairs must be even.
+    if (tokens.size() < 4 || tokens.size() % 2 != 0) return wrongArgumentCount("HMSET");
+    std::vector<std::pair<std::string, std::string>> fields;
+    for (size_t i = 2; i < tokens.size(); i += 2) {
+        fields.emplace_back(tokens[i], tokens[i + 1]);
+    }
+    const auto result = db.hmset(tokens[1], fields);
+    if (result < 0) return wrongHashType;
+    return "+OK\r\n";
+}
+
 }  // namespace
 
 RedisCommandHandler::RedisCommandHandler() = default;
@@ -235,11 +339,27 @@ std::string RedisCommandHandler::processCommand(const std::string& commandLine) 
     if (cmd == "DEL" || cmd == "UNLINK") return handleDel(db, tokens, cmd);
     if (cmd == "EXPIRE") return handleExpire(db, tokens);
     if (cmd == "RENAME") return handleRename(db, tokens);
+
+    // list commands
     if (cmd == "LLEN") return handleLLen(db, tokens);
     if (cmd == "LPUSH" || cmd == "RPUSH") return handleListPush(db, tokens, cmd);
     if (cmd == "LPOP" || cmd == "RPOP") return handleListPop(db, tokens, cmd);
     if (cmd == "LREM") return handleLRem(db, tokens);
     if (cmd == "LINDEX") return handleLIndex(db, tokens);
     if (cmd == "LSET") return handleLSet(db, tokens);
+
+    // hash commands
+    if (cmd == "HSET") return handleHSet(db, tokens);
+    if (cmd == "HGET") return handleHGet(db, tokens);
+    if (cmd == "HDEL") return handleHDel(db, tokens);
+    if (cmd == "HLEN") return handleHLen(db, tokens);
+    if (cmd == "HEXISTS") return handleHExists(db, tokens);
+    if (cmd == "HGETALL") return handleHGetAll(db, tokens);
+    if (cmd == "HKEYS") return handleHKeys(db, tokens);
+    if (cmd == "HVALS") return handleHVals(db, tokens);
+    if (cmd == "HMSET") return handleHMSet(db, tokens);
+
+    // removed duplicate hash commands
+
     return "-ERR unknown command '" + cmd + "'\r\n";
 }
